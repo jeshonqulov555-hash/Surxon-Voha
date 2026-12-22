@@ -146,7 +146,6 @@
           <h2>Ilovadan foydalanish qo'llanmasi</h2>
           <p class="muted">Rasmiy qo'llanma videosi manbasi hozircha ulanmagan. Haqiqiy e'lonlar mavjud bo'lganda shu yerda ko'rinadi.</p>
           <div class="socials">
-            <a class="button telegram" href="https://t.me" data-app-link="tg://resolve?domain=surxon_voha_app" target="_blank" rel="noopener noreferrer">Telegram kanal</a>
             <a class="button instagram" href="https://instagram.com" data-app-link="instagram://user?username=surxon_voha_uz" target="_blank" rel="noopener noreferrer">Instagram</a>
           </div>
           <button class="button gold" type="button" id="first-post" style="width:100%;margin-top:12px">Birinchi haqiqiy video yoki do'konni joylash · 1 oy bepul</button>
@@ -366,20 +365,19 @@
       <form id="auth-form" class="stack">
         <input type="hidden" id="auth-provider" value="gmail">
         <div id="telegram-auth" class="stack" hidden>
-          <a class="button telegram" href="https://t.me/surxon_voha_app" target="_blank" rel="noopener noreferrer">1. @surxon_voha_app kanaliga obuna bo‘ling</a>
-          <a class="button telegram" href="https://t.me/SurxonVoha_rasmiy_bot?start=login" target="_blank" rel="noopener noreferrer">2. @SurxonVoha_rasmiy_bot dan 5 xonali kod oling</a>
+          <button class="button gold" type="button" id="telegram-login-button" data-app-link="tg://resolve?domain=SurxonVoha_rasmiy_bot&start=login">Telegram kodini kiritish</button>
         </div>
-        <div class="field"><label for="auth-name">Ism</label><input id="auth-name" autocomplete="name" required></div>
-        <div class="field"><label for="auth-district">Tuman</label><select id="auth-district" required></select></div>
-        <div class="field"><label for="auth-gender">Jins</label><select id="auth-gender" required><option value="">Tanlang</option><option value="erkak">Erkak</option><option value="ayol">Ayol</option></select></div>
-        <div class="hint" id="ai-route" aria-live="polite">Jins tanlangach, sizga biriktirilgan AI ko'rsatiladi.</div>
-        <div class="field"><label id="identity-label" for="auth-identity">Gmail manzili</label><input id="auth-identity" type="email" autocomplete="email" required></div>
-        <button class="button gold" type="submit" id="request-otp">5 xonali kodni yuborish</button>
         <div id="otp-entry" class="stack" hidden>
           <div class="status" id="otp-countdown" role="timer">59s</div>
           <div class="field"><label for="auth-otp">5 xonali Telegram kodini kiriting</label><input id="auth-otp" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="one-time-code"></div>
           <button class="button" type="button" id="verify-otp">Kod bilan kirish</button>
         </div>
+        <div class="field"><label for="auth-name">Ism</label><input id="auth-name" autocomplete="name" required></div>
+        <div class="field"><label for="auth-district">Tuman</label><select id="auth-district" required></select></div>
+        <div class="field"><label for="auth-gender">Jins</label><select id="auth-gender" required><option value="">Tanlang</option><option value="erkak">Erkak</option><option value="ayol">Ayol</option></select></div>
+        <div class="hint" id="ai-route" aria-live="polite">Jins tanlangach, sizga biriktirilgan AI ko'rsatiladi.</div>
+        <div class="field" id="identity-field"><label id="identity-label" for="auth-identity">Gmail manzili</label><input id="auth-identity" type="email" autocomplete="email" required></div>
+        <button class="button gold" type="submit" id="request-otp">5 xonali kodni yuborish</button>
         <div class="status" id="auth-status" role="status" hidden></div>
       </form>
     </section>
@@ -923,7 +921,9 @@
         $("#auth-identity").autocomplete = provider === "gmail" ? "email" : "off";
         $("#auth-identity").placeholder = provider === "gmail" ? "name@gmail.com" : "@username";
         $("#auth-identity").required = provider === "gmail";
+        $("#identity-field").hidden = provider === "telegram";
         $("#request-otp").textContent = provider === "gmail" ? "5 xonali kodni yuborish" : "Telegram kodini kiritish";
+        $("#request-otp").hidden = provider === "telegram";
         clearInterval(authTimer);
         pendingOtp = "";
         $("#otp-entry").hidden = true;
@@ -933,6 +933,18 @@
       $("#auth-gender").addEventListener("change", event => {
         $("#ai-route").textContent = event.target.value === "erkak" ? "Sizga Turg'unoy AI biriktiriladi." : event.target.value === "ayol" ? "Sizga Toshtemur AI biriktiriladi." : "Jins tanlangach, sizga biriktirilgan AI ko'rsatiladi.";
       });
+      $("#telegram-login-button").addEventListener("click", () => {
+        $("#otp-entry").hidden = false;
+        $("#auth-otp").value = "";
+        showStatus($("#otp-banner"), "@SurxonVoha_rasmiy_bot dan olgan 5 xonali kodni kiriting.", "success");
+        $("#auth-otp").focus();
+
+        clearSocialFallback();
+        window.location.href = $("#telegram-login-button").dataset.appLink;
+        socialFallbackTimer = setTimeout(() => {
+          if (!document.hidden) window.location.href = "https://t.me";
+        }, 1200);
+      });
       $("#auth-form").addEventListener("submit", async event => {
         event.preventDefault();
         const button = $("#request-otp");
@@ -941,9 +953,7 @@
         const userEmail = $("#auth-identity").value.trim();
         const userName = $("#auth-name").value.trim();
         if (provider === "telegram") {
-          $("#otp-entry").hidden = false;
-          $("#auth-otp").value = "";
-          showStatus($("#otp-banner"), "Botda kanal obunasini tekshirtiring va yuborilgan 5 xonali kodni kiriting.", "success");
+          $("#telegram-login-button").click();
           return;
         }
         if (provider === "gmail" && !/^[^\s@]+@gmail\.com$/i.test(userEmail)) {
@@ -988,6 +998,8 @@
           }
           const button = $("#verify-otp");
           button.disabled = true;
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 3000);
           try {
             const config = window.SURXON_SUPABASE;
             if (!config?.url || !config?.anonKey) throw new Error("Supabase sozlamalari topilmadi.");
@@ -998,7 +1010,8 @@
                 apikey: config.anonKey,
                 Authorization: `Bearer ${config.anonKey}`
               },
-              body: JSON.stringify({ action: "verify_otp", code })
+              body: JSON.stringify({ action: "verify_otp", code }),
+              signal: controller.signal
             });
             const result = await response.json().catch(() => null);
             if (!response.ok || !result?.ok || !result.telegram_id) {
@@ -1006,9 +1019,13 @@
             }
             telegramId = String(result.telegram_id);
           } catch (error) {
-            showStatus($("#auth-status"), error instanceof Error ? error.message : "Telegram kodi tekshirilmadi. Qayta urinib ko'ring.", "error");
+            const message = error instanceof TypeError || error?.name === "AbortError"
+              ? "Telegram serveriga ulanib bo'lmadi yoki so'rov vaqti tugadi. Internet aloqasini tekshirib, qayta urinib ko'ring."
+              : error instanceof Error ? error.message : "Telegram kodi tekshirilmadi. Qayta urinib ko'ring.";
+            showStatus($("#auth-status"), message, "error");
             return;
           } finally {
+            clearTimeout(timeout);
             button.disabled = false;
           }
         } else {
